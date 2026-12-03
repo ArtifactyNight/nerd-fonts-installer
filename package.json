@@ -48,5 +48,11 @@
     "generate:screenshot": "vhs -q media/screenshot.tape",
     "generate:demo": "vhs -q media/demo.tape",
     "screenshot": "npm run generate:screenshot && npm run generate:demo"
+  },
+  "dependencies": {
+    "@clack/prompts": "^1.9.0"
+  },
+  "engines": {
+    "node": ">=20.12.0"
   }
 }

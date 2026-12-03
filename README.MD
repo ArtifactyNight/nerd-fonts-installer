@@ -45,6 +45,15 @@ The Nerd Fonts installer provides cross-platform scripts to easily install Nerd 
 - Prefers `.tar.xz` archives (smaller); falls back to `.zip` when `xz` is unavailable
 - Handles font extraction and installation automatically
 
+## Uninstall
+
+```bash
+./install.sh uninstall Monoid Hack   # remove the named fonts
+npx nerd-fonts-installer uninstall   # pick installed fonts and confirm
+```
+
+On macOS, fonts whose file names differ from the menu name (such as `CascadiaCode`) can only be removed if they were installed by a version that has `uninstall`. On Windows, registry entries created during font registration are not removed.
+
 ## Compatibility
 
 ### Windows Support (Cygwin / WSL)
@@ -161,7 +170,9 @@ bash <(curl -fsSL 'https://raw.githubusercontent.com/officialrajdeepsingh/nerd-f
 
 ## npm / yarn / bun / pnpm / deno
 
-Install and run via any npm-compatible package manager:
+Install and run via any npm-compatible package manager (Node.js 20.12+):
+
+Interactive mode here uses [Clack](https://github.com/bombshell-dev/clack) prompts: type to search, `↑`/`↓` to move, `Tab` to select, `Enter` to install, `Ctrl+C` to quit. Already-installed fonts are shown in green. The number/range menu described above applies to running `install.sh` directly.
 
 ```bash
 # npm
@@ -194,11 +205,11 @@ pnpm dlx nerd-fonts-installer Hack FiraCode
 pnpm dlx nerd-fonts-installer --nerd-fonts-version=v3.4.0 Monoid
 
 # deno
-deno run --allow-run npm:nerd-fonts-installer -- --help
-deno run --allow-run npm:nerd-fonts-installer -- --list
-deno run --allow-run npm:nerd-fonts-installer
-deno run --allow-run npm:nerd-fonts-installer -- Hack FiraCode
-deno run --allow-run npm:nerd-fonts-installer -- --nerd-fonts-version=v3.4.0 Monoid
+deno run --allow-run --allow-read --allow-env npm:nerd-fonts-installer -- --help
+deno run --allow-run --allow-read --allow-env npm:nerd-fonts-installer -- --list
+deno run --allow-run --allow-read --allow-env npm:nerd-fonts-installer
+deno run --allow-run --allow-read --allow-env npm:nerd-fonts-installer -- Hack FiraCode
+deno run --allow-run --allow-read --allow-env npm:nerd-fonts-installer -- --nerd-fonts-version=v3.4.0 Monoid
 ```
 
 Or install globally (all flags and commands work the same):

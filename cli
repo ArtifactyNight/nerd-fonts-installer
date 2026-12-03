@@ -1,52 +1,233 @@
 #!/usr/bin/env node
 
 const { spawn } = require("node:child_process");
+const { readFileSync } = require("node:fs");
 const path = require("node:path");
+const readline = require("node:readline");
+const { styleText } = require("node:util");
 const { version } = require("./package.json");
 
 const script = path.join(__dirname, "install.sh");
 const args = process.argv.slice(2);
 
-function run(bashBin) {
-  const child = spawn(bashBin, [script, ...args], {
-    stdio: "inherit",
-    env: { ...process.env, NERD_FONTS_INSTALLER_VERSION: version },
-  });
+// Argument spellings mirror main() in install.sh.
+const INTERACTIVE = new Set(["interactive", "i", "-i", "--interactive", "/i", "/interactive"]);
+const QUIET = new Set(["--silent", "--quiet", "-q", "-s", "/q", "/quiet", "/s", "/silent", "silent", "quiet", "q", "s"]);
+const COLOR = new Set(["--color", "/color", "color"]);
+const NO_COLOR = new Set(["--no-color", "/no-color", "no-color"]);
+const UNINSTALL = new Set(["uninstall", "--uninstall", "/uninstall", "remove", "--remove", "/remove"]);
+const VERSION = new Set(["--version", "-v", "/version", "/v", "version", "v"]);
+const NERD_VERSION = /^(--|\/)?nerd-fonts-version=/;
 
-  child.on("exit", (code) => {
-    process.exit(code ?? 1);
-  });
+const candidates =
+  process.platform === "win32"
+    ? [
+        path.join(process.env["ProgramFiles"] ?? "C:\\Program Files", "Git", "bin", "bash.exe"),
+        path.join(process.env["LocalAppData"] ?? "", "Programs", "Git", "bin", "bash.exe"),
+        "wsl.exe",
+        "bash.exe",
+      ]
+    : ["bash"];
 
-  child.on("error", () => {
-    // bash not found at this location, try next
-    tryNext();
-  });
+// Start install.sh with the first bash that can be spawned.
+async function startScript(scriptArgs, options = {}) {
+  for (const bash of candidates) {
+    const child = spawn(bash, [script, ...scriptArgs], {
+      stdio: "inherit",
+      ...options,
+      env: { ...process.env, NERD_FONTS_INSTALLER_VERSION: version, ...options.env },
+    });
+    const started = await new Promise((resolve) => {
+      child.once("spawn", () => resolve(true));
+      child.once("error", () => resolve(false));
+    });
+    if (started) return child;
+  }
+  throw new Error("bash not found. Please install bash or Git Bash (Windows).");
 }
 
-const candidates = [];
+const exitCodeOf = (child) => new Promise((resolve) => child.once("close", (code) => resolve(code ?? 1)));
 
-if (process.platform === "win32") {
-  candidates.push(
-    path.join(process.env["ProgramFiles"] ?? "C:\\Program Files", "Git", "bin", "bash.exe"),
-    path.join(process.env["LocalAppData"] ?? "", "Programs", "Git", "bin", "bash.exe"),
-    "wsl.exe",
-    "bash.exe",
+// Which Clack flow to run, or null to hand the arguments straight to install.sh.
+function interactiveMode() {
+  if (!process.stdin.isTTY || !process.stdout.isTTY) return null;
+  if (args.some((arg) => VERSION.has(arg))) return null;
+  const commands = args.filter(
+    (arg) => !QUIET.has(arg) && !COLOR.has(arg) && !NO_COLOR.has(arg) && !NERD_VERSION.test(arg),
   );
-} else {
-  candidates.push("bash");
+  if (commands.length === 0 || INTERACTIVE.has(commands[0])) return interactiveInstall;
+  if (commands.length === 1 && UNINSTALL.has(commands[0])) return interactiveUninstall;
+  return null;
 }
 
-let index = 0;
+// install.sh owns the font catalog.
+function availableFonts() {
+  const block = readFileSync(script, "utf8").match(/FONT_LIST_AVAILABLE=\(\r?\n([\s\S]*?)\r?\n\s*\)/);
+  const fonts = block ? [...block[1].matchAll(/"([^"]+)"/g)].map((match) => match[1]) : [];
+  if (fonts.length === 0) throw new Error("could not read the font list from install.sh");
+  return fonts;
+}
 
-function tryNext() {
-  if (index >= candidates.length) {
-    console.error(
-      "nerd-fonts-installer: bash not found. Please install bash or Git Bash (Windows).",
-    );
-    process.exit(1);
+async function installedFonts() {
+  const child = await startScript(["--quiet", "--no-color", "list"], {
+    stdio: ["ignore", "pipe", "inherit"],
+  });
+  let output = "";
+  child.stdout.on("data", (chunk) => (output += chunk));
+  const code = await exitCodeOf(child);
+  if (code !== 0) process.exit(code);
+  return new Set(output.split("\n").map((line) => line.trim()));
+}
+
+// Run one install.sh process and turn its log lines into spinner states.
+async function install(prompts, fonts, versionArgs) {
+  const detached = process.platform !== "win32";
+  const child = await startScript(["--no-color", ...versionArgs, ...fonts], {
+    stdio: ["ignore", "pipe", "pipe"],
+    env: { LOG_LEVEL: "1" },
+    detached,
+  });
+
+  // The spinner exits the process on Ctrl+C, so take the download down with it.
+  const stop = () => {
+    try {
+      if (detached) process.kill(-child.pid, "SIGTERM");
+      else child.kill();
+    } catch {
+      // already gone
+    }
+    process.exitCode = 130;
+  };
+  process.once("exit", stop);
+  for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.once(signal, () => process.exit());
+
+  const spin = prompts.spinner();
+  let spinning = false;
+  const start = (message) => {
+    spin.start(message);
+    spinning = true;
+  };
+  const finish = (method, message) => {
+    if (!spinning) return;
+    spin[method](message);
+    spinning = false;
+  };
+
+  const errors = [];
+  readline.createInterface({ input: child.stderr }).on("line", (line) => {
+    // The ✗ marker repeats what the spinner already shows.
+    if (!line.includes("✗")) errors.push(line.replace(/^█▓▒░\s*/, ""));
+    else finish("error", line.slice(line.indexOf("✗") + 1).trim());
+  });
+  readline.createInterface({ input: child.stdout }).on("line", (line) => {
+    const installing = line.match(/→ (Installing .+)$/);
+    const installed = line.match(/✓ (.+)$/);
+    if (installing) start(installing[1]);
+    else if (installed) finish("stop", installed[1]);
+    else if (line.includes("Rebuilding font cache")) start("Rebuilding font cache");
+    else if (line.includes("Registration") || line.includes("registration")) prompts.log.info(line.replace(/^█▓▒░\s*/, ""));
+  });
+
+  const code = await exitCodeOf(child);
+  process.removeListener("exit", stop);
+  finish(code === 0 ? "stop" : "error", code === 0 ? "Font cache rebuilt" : "Installation failed");
+  if (errors.length > 0) prompts.log.error(errors.join("\n"));
+  return code;
+}
+
+async function openPrompts() {
+  if (args.some((arg) => NO_COLOR.has(arg)) || process.env.USE_COLOR === "0") process.env.NO_COLOR = "1";
+  else if (args.some((arg) => COLOR.has(arg))) process.env.FORCE_COLOR = "1";
+
+  const prompts = await import("@clack/prompts");
+  prompts.intro(`Nerd Fonts Installer v${version}`);
+  return prompts;
+}
+
+const matchFont = (search, option) => option.value.toLowerCase().includes(search.toLowerCase());
+
+async function interactiveInstall() {
+  const prompts = await openPrompts();
+  const installed = await installedFonts();
+  const fonts = availableFonts();
+  const count = fonts.filter((font) => installed.has(font)).length;
+  if (count > 0) prompts.log.info(`${count} Nerd Font(s) already installed (shown in green)`);
+
+  const selected = await prompts.autocompleteMultiselect({
+    message: "Select fonts to install",
+    placeholder: "Type to search, Tab to select, Enter to install",
+    options: fonts.map((font) => ({
+      value: font,
+      label: installed.has(font) ? styleText("green", font) : font,
+      hint: installed.has(font) ? "installed" : undefined,
+    })),
+    filter: matchFont,
+    maxItems: 12,
+    required: true,
+  });
+
+  if (prompts.isCancel(selected)) {
+    prompts.cancel("Exiting. Have a nice day");
+    return 0;
   }
 
-  run(candidates[index++]);
+  const code = await install(prompts, selected, args.filter((arg) => NERD_VERSION.test(arg)));
+  if (code === 0) prompts.outro("All fonts installed successfully.");
+  else prompts.cancel("Some fonts were not installed.");
+  return code;
 }
 
-tryNext();
+async function interactiveUninstall() {
+  const prompts = await openPrompts();
+  const installed = await installedFonts();
+  const fonts = availableFonts().filter((font) => installed.has(font));
+  if (fonts.length === 0) {
+    prompts.outro("No Nerd Fonts installed.");
+    return 0;
+  }
+
+  const selected = await prompts.autocompleteMultiselect({
+    message: "Select fonts to uninstall",
+    placeholder: "Type to search, Tab to select, Enter to continue",
+    options: fonts.map((font) => ({ value: font, label: font })),
+    filter: matchFont,
+    maxItems: 12,
+    required: true,
+  });
+  const confirmed =
+    !prompts.isCancel(selected) &&
+    (await prompts.confirm({ message: `Delete ${selected.join(", ")}?`, initialValue: false }));
+  if (prompts.isCancel(confirmed) || !confirmed) {
+    prompts.cancel("Nothing was removed.");
+    return 0;
+  }
+
+  const child = await startScript(["--no-color", "uninstall", ...selected], {
+    stdio: ["ignore", "pipe", "pipe"],
+    env: { LOG_LEVEL: "1" },
+  });
+  const strip = (line) => line.replace(/^█▓▒░\s*/, "");
+  readline.createInterface({ input: child.stdout }).on("line", (line) => {
+    if (line.includes("✓")) prompts.log.success(strip(line).replace("✓ ", ""));
+  });
+  readline.createInterface({ input: child.stderr }).on("line", (line) => prompts.log.error(strip(line)));
+
+  const code = await exitCodeOf(child);
+  if (code === 0) prompts.outro("Uninstall complete.");
+  else prompts.cancel("Some fonts were not removed.");
+  return code;
+}
+
+async function main() {
+  const interactive = interactiveMode();
+  if (interactive) return interactive();
+  return exitCodeOf(await startScript(args));
+}
+
+main().then(
+  (code) => process.exit(code),
+  (error) => {
+    console.error(`nerd-fonts-installer: ${error.message}`);
+    process.exit(1);
+  },
+);

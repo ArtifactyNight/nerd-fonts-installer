@@ -259,22 +259,30 @@ preflight_check() {
 # INSTALLED FONT DETECTION
 # =============================================================================
 
+# File listing what was copied for a font into a flat font directory. Needed
+# because some archives use other file names (CascadiaCode ships CaskaydiaCove*).
+font_manifest_path() {
+    printf "%s/.nerd-fonts-installer/%s.files" "$1" "$2"
+}
+
+# True when the font is present in FONT_DIR or FONT_DIR_EXTRA
+font_is_installed() {
+    local dir
+    for dir in "${FONT_DIR}" "${FONT_DIR_EXTRA:-}"; do
+        [[ -z "${dir}" ]] && continue
+        [ -d "${dir}/$1" ] && return 0
+        [ -f "$(font_manifest_path "${dir}" "$1")" ] && return 0
+        ls "${dir}/$1"[Nn]erd[Ff]ont*.* >/dev/null 2>&1 && return 0
+    done
+    return 1
+}
+
 # Detect installed Nerd Fonts by scanning font directories.
 # Adds found fonts to FONT_LIST_SELECTED (used by --list and update).
 font_detect_installed() {
-    local font_candidate dir
+    local font_candidate
     for font_candidate in "${FONT_LIST_AVAILABLE[@]}"; do
-        for dir in "${FONT_DIR}" "${FONT_DIR_EXTRA:-}"; do
-            [[ -z "${dir}" ]] && continue
-            if [ -d "${dir}/${font_candidate}" ]; then
-                font_add "${font_candidate}"
-                break
-            fi
-            if ls "${dir}/${font_candidate}"[Nn]erd[Ff]ont*.* >/dev/null 2>&1; then
-                font_add "${font_candidate}"
-                break
-            fi
-        done
+        if font_is_installed "${font_candidate}"; then font_add "${font_candidate}"; fi
     done
 }
 
@@ -282,19 +290,9 @@ font_detect_installed() {
 # Populates FONT_LIST_INSTALLED for the interactive menu display.
 font_detect_installed_all() {
     FONT_LIST_INSTALLED=()
-    local font_candidate dir
+    local font_candidate
     for font_candidate in "${FONT_LIST_AVAILABLE[@]}"; do
-        for dir in "${FONT_DIR}" "${FONT_DIR_EXTRA:-}"; do
-            [[ -z "${dir}" ]] && continue
-            if [ -d "${dir}/${font_candidate}" ]; then
-                FONT_LIST_INSTALLED+=("${font_candidate}")
-                break
-            fi
-            if ls "${dir}/${font_candidate}"[Nn]erd[Ff]ont*.* >/dev/null 2>&1; then
-                FONT_LIST_INSTALLED+=("${font_candidate}")
-                break
-            fi
-        done
+        if font_is_installed "${font_candidate}"; then FONT_LIST_INSTALLED+=("${font_candidate}"); fi
     done
 }
 
@@ -594,6 +592,16 @@ font_install() {
     mkdir -p "${font_dest_dir}"
     cp "${font_files[@]}" "${font_dest_dir}/"
 
+    # A flat directory mixes all fonts, so record which files belong to this one
+    if [ "${font_dest_dir}" = "${FONT_DIR}" ]; then
+        local manifest
+        manifest="$(font_manifest_path "${FONT_DIR}" "${font_name}")"
+        mkdir -p "$(dirname "${manifest}")"
+        for font_file in "${font_files[@]}"; do
+            printf "%s\n" "${font_file##*/}"
+        done >>"${manifest}"
+    fi
+
     if [ -n "${FONT_DIR_EXTRA:-}" ]; then
         local font_dest_dir_extra="${FONT_DIR_EXTRA}/${font_name}"
         mkdir -p "${font_dest_dir_extra}"
@@ -669,6 +677,50 @@ font_install_all() {
 }
 
 # =============================================================================
+# UNINSTALL
+# =============================================================================
+
+# Delete the files of a single font. Only .ttf/.otf files and the manifest are
+# removed; a font subdirectory is dropped only once it is empty.
+font_uninstall() {
+    local font_name="$1"
+    local removed=0 dir font_file manifest entry
+    for dir in "${FONT_DIR}" "${FONT_DIR_EXTRA:-}"; do
+        [[ -z "${dir}" ]] && continue
+        for font_file in "${dir}/${font_name}"/*.[ot]tf "${dir}/${font_name}"[Nn]erd[Ff]ont*.[ot]tf; do
+            [ -f "${font_file}" ] || continue
+            rm -f "${font_file}" || return 1
+            removed=$(( removed + 1 ))
+        done
+        manifest="$(font_manifest_path "${dir}" "${font_name}")"
+        if [ -f "${manifest}" ]; then
+            while IFS= read -r entry; do
+                [[ -n "${entry}" && "${entry}" != */* && -f "${dir}/${entry}" ]] || continue
+                rm -f "${dir}/${entry}" || return 1
+                removed=$(( removed + 1 ))
+            done <"${manifest}"
+            rm -f "${manifest}"
+        fi
+        rmdir "${dir}/${font_name}" 2>/dev/null || true
+    done
+    if (( removed == 0 )); then
+        log_error "%s: no font files found" "${font_name}"
+        return 1
+    fi
+    log_success "✓ %s uninstalled (%d files)" "${font_name}" "${removed}"
+}
+
+# Uninstall every font in the selection queue
+font_uninstall_all() {
+    local font_name font_failed_count=0 total="${#FONT_LIST_SELECTED[@]}"
+    for font_name in "${FONT_LIST_SELECTED[@]}"; do
+        font_uninstall "${font_name}" || font_failed_count=$(( font_failed_count + 1 ))
+    done
+    font_cache_rebuild "${font_failed_count}" "${total}"
+    (( font_failed_count == 0 ))
+}
+
+# =============================================================================
 # OUTPUT — greeting and help
 # =============================================================================
 
@@ -691,6 +743,7 @@ Usage:
   $0 interactive        Run in interactive mode
   $0 <font> [...]       Install one or more fonts non-interactively
   $0 update             Reinstall (update) all installed fonts
+  $0 uninstall <font>   Remove one or more installed fonts
 
 Examples:
   $0
@@ -711,6 +764,9 @@ Commands:
       Reinstall installed fonts to the latest release. With no arguments,
       auto-detects installed fonts by scanning the font directory
       (not supported on macOS — name fonts explicitly there).
+
+  uninstall, --uninstall, /uninstall, remove, --remove, /remove
+      Delete the named fonts from the font directory.
 
   list, l, -l, --list, /l, /list
       List Nerd Fonts currently installed on your system.
@@ -875,6 +931,16 @@ main() {
             ;;
         interactive|-i|--interactive|/i|/interactive|i|"") font_select_interactive ;;
         update|--update|/update|-u|/u|u) shift; font_select_update "$@" ;;
+        uninstall|--uninstall|/uninstall|remove|--remove|/remove)
+            shift
+            if (( $# == 0 )); then
+                log_error "Name the fonts to remove: %s uninstall <Font> [...]" "$0"
+                exit 1
+            fi
+            font_select_noninteractive "$@"
+            font_uninstall_all
+            return
+            ;;
         *) font_select_noninteractive "$@" ;;
     esac
 
