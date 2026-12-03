@@ -9,57 +9,51 @@ Set Padding 20
 Set Margin 15
 Set MarginFill "#6B50FF"
 
-Type "npx nerd-fonts-installer version"
+# Temporary HOME keeps real fonts untouched
+Hide
+Type "export HOME=$(mktemp -d) npm_config_yes=true npm_config_update_notifier=false"
 Enter
-Sleep 2s
+# Download once off camera so the recording starts without install delay
+Type "npx github:ArtifactyNight/nerd-fonts-installer --version && clear"
+Enter
+Sleep 20s
+Show
 
-Type "clear"
-Sleep 200ms
+Type "npx github:ArtifactyNight/nerd-fonts-installer"
 Enter
 Sleep 500ms
+# Skip the npx download wait
+Hide
+Wait+Screen@60s /Select fonts to install/
+Show
+Sleep 2s
 
-Type "npx nerd-fonts-installer --help"
+# Install
+Type "monoid"
+Sleep 1s
+Down
+Sleep 300ms
+Tab
+Sleep 1s
 Enter
+Wait+Screen@120s /All fonts installed/
+Sleep 2s
+
+# Uninstall
+Type "clear && npx github:ArtifactyNight/nerd-fonts-installer uninstall"
+Enter
+Sleep 500ms
+# Skip the npx download wait
+Hide
+Wait+Screen@60s /Select fonts to uninstall/
+Show
+Sleep 2s
+Down
+Sleep 300ms
+Tab
+Sleep 1s
+Enter
+Sleep 1500ms
+Type "y"
+Wait+Screen@30s /Uninstall complete/
 Sleep 3s
-
-Type "clear"
-Sleep 200ms
-Enter
-Sleep 500ms
-
-Type "npx nerd-fonts-installer --list"
-Enter
-Sleep 4s
-
-Type "clear"
-Sleep 200ms
-Enter
-Sleep 500ms
-
-Type "npx nerd-fonts-installer"
-Enter
-Sleep 4s
-
-Type "Hack"
-Enter
-Sleep 600ms
-
-Type "JetBrainsMono"
-Enter
-Sleep 600ms
-
-Type "show"
-Enter
-Sleep 2s
-
-Type "menu"
-Enter
-Sleep 2s
-
-Type "Noto"
-Enter
-Sleep 600ms
-
-Enter
-Sleep 30s
-

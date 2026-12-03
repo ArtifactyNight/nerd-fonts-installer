@@ -12,7 +12,10 @@
 
 ---
 
-The Nerd Fonts installer provides cross-platform scripts to easily install Nerd Fonts from the command line. It's available as a bash script or via npm/yarn/bun/pnpm/deno.
+The Nerd Fonts installer provides cross-platform scripts to easily install Nerd Fonts from the command line. It's available as a bash script, or runs from GitHub via npx/yarn/bun/pnpm.
+
+This is a fork of [officialrajdeepsingh/nerd-fonts-installer](https://github.com/officialrajdeepsingh/nerd-fonts-installer) that adds a [Clack](https://github.com/bombshell-dev/clack) interactive CLI and an `uninstall` command. It is not published to npm: `nerd-fonts-installer` on npm is the upstream package.
+
 ![screenshot](media/screenshots/screenshot.png)
 
 ![Watch installer demo](media/screenshots/demo.gif)
@@ -49,7 +52,7 @@ The Nerd Fonts installer provides cross-platform scripts to easily install Nerd 
 
 ```bash
 ./install.sh uninstall Monoid Hack   # remove the named fonts
-npx nerd-fonts-installer uninstall   # pick installed fonts and confirm
+npx github:ArtifactyNight/nerd-fonts-installer uninstall   # pick installed fonts and confirm
 ```
 
 On macOS, fonts whose file names differ from the menu name (such as `CascadiaCode`) can only be removed if they were installed by a version that has `uninstall`. On Windows, registry entries created during font registration are not removed.
@@ -71,7 +74,7 @@ On macOS, fonts whose file names differ from the menu name (such as `CascadiaCod
 **Interactive mode** — pick fonts from a dynamic multi-column menu:
 
 ```bash
-bash -c "$(curl -fsSL https://raw.githubusercontent.com/officialrajdeepsingh/nerd-fonts-installer/main/install.sh)"
+bash -c "$(curl -fsSL https://raw.githubusercontent.com/ArtifactyNight/nerd-fonts-installer/main/install.sh)"
 ```
 
 In interactive mode, you can:
@@ -88,11 +91,11 @@ In interactive mode, you can:
 
 ```bash
 # Single font
-curl -fsSL https://raw.githubusercontent.com/officialrajdeepsingh/nerd-fonts-installer/main/install.sh | bash -s -- Monoid
+curl -fsSL https://raw.githubusercontent.com/ArtifactyNight/nerd-fonts-installer/main/install.sh | bash -s -- Monoid
 
 # Multiple fonts (space-separated or comma-separated)
-curl -fsSL https://raw.githubusercontent.com/officialrajdeepsingh/nerd-fonts-installer/main/install.sh | bash -s -- Monoid Hack JetBrainsMono
-curl -fsSL https://raw.githubusercontent.com/officialrajdeepsingh/nerd-fonts-installer/main/install.sh | bash -s -- Monoid,Hack,JetBrainsMono
+curl -fsSL https://raw.githubusercontent.com/ArtifactyNight/nerd-fonts-installer/main/install.sh | bash -s -- Monoid Hack JetBrainsMono
+curl -fsSL https://raw.githubusercontent.com/ArtifactyNight/nerd-fonts-installer/main/install.sh | bash -s -- Monoid,Hack,JetBrainsMono
 ```
 
 **Options:**
@@ -101,7 +104,7 @@ curl -fsSL https://raw.githubusercontent.com/officialrajdeepsingh/nerd-fonts-ins
 |---|---|---|
 | `--help` / `-h` | — | Show help message with all commands and examples |
 | `--list` / `-l` | — | List Nerd Fonts currently installed on your system |
-| `--version` / `-v` | — | Print installer version (`1.0.3`) and exit |
+| `--version` / `-v` | — | Print installer version (`1.0.4`) and exit |
 | `--quiet` / `-q` | `LOG_LEVEL=0` | Suppress informational output |
 | `--color` | `USE_COLOR=1` | Force colored output |
 | `--no-color` | `USE_COLOR=0` | Disable colored output |
@@ -132,7 +135,7 @@ This project uses two separate version concepts:
 
 | Version | Description | Default |
 |---|---|---|
-| **Installer version** (`--version`) | Version of the `nerd-fonts-installer` tool itself | `1.0.3` (from `package.json`) |
+| **Installer version** (`--version`) | Version of the `nerd-fonts-installer` tool itself | `1.0.4` (from `package.json`) |
 | **Nerd Fonts version** (`--nerd-fonts-version`) | Release of Nerd Fonts to download from GitHub | `latest` |
 
 - The **installer version** is read dynamically from `package.json` (or passed via environment). It only changes when the tool itself is updated.
@@ -165,62 +168,50 @@ NERD_FONTS_VERSION=v3.4.0 ./install.sh update
 On Windows, run the bash script via **Cygwin** or **WSL**. The script auto-detects Cygwin and installs fonts to both `%LOCALAPPDATA%\Microsoft\Windows\Fonts` and `~/.local/share/fonts/`.
 
 ```bash
-bash <(curl -fsSL 'https://raw.githubusercontent.com/officialrajdeepsingh/nerd-fonts-installer/main/install.sh')
+bash <(curl -fsSL 'https://raw.githubusercontent.com/ArtifactyNight/nerd-fonts-installer/main/install.sh')
 ```
 
-## npm / yarn / bun / pnpm / deno
+## npm / yarn / bun / pnpm
 
-Install and run via any npm-compatible package manager (Node.js 20.12+):
+Run straight from GitHub (Node.js 20.12+):
 
 Interactive mode here uses [Clack](https://github.com/bombshell-dev/clack) prompts: type to search, `↑`/`↓` to move, `Tab` to select, `Enter` to install, `Ctrl+C` to quit. Already-installed fonts are shown in green. The number/range menu described above applies to running `install.sh` directly.
 
 ```bash
 # npm
-npx nerd-fonts-installer --help
-npx nerd-fonts-installer --list
-npx nerd-fonts-installer
-npx nerd-fonts-installer Hack FiraCode
-npx nerd-fonts-installer --nerd-fonts-version=v3.4.0 Monoid
-npx nerd-fonts-installer --quiet Hack
+npx github:ArtifactyNight/nerd-fonts-installer
+npx github:ArtifactyNight/nerd-fonts-installer Hack FiraCode
+npx github:ArtifactyNight/nerd-fonts-installer --list
+npx github:ArtifactyNight/nerd-fonts-installer uninstall
 
-# yarn
-yarn dlx nerd-fonts-installer --help
-yarn dlx nerd-fonts-installer --list
-yarn dlx nerd-fonts-installer
-yarn dlx nerd-fonts-installer Hack FiraCode
-yarn dlx nerd-fonts-installer --nerd-fonts-version=v3.4.0 Monoid
+# yarn (2+)
+yarn dlx github:ArtifactyNight/nerd-fonts-installer
+yarn dlx github:ArtifactyNight/nerd-fonts-installer Hack FiraCode
+yarn dlx github:ArtifactyNight/nerd-fonts-installer --list
+yarn dlx github:ArtifactyNight/nerd-fonts-installer uninstall
 
 # bun
-bunx nerd-fonts-installer --help
-bunx nerd-fonts-installer --list
-bunx nerd-fonts-installer
-bunx nerd-fonts-installer Hack FiraCode
-bunx nerd-fonts-installer --nerd-fonts-version=v3.4.0 Monoid
+bunx github:ArtifactyNight/nerd-fonts-installer
+bunx github:ArtifactyNight/nerd-fonts-installer Hack FiraCode
+bunx github:ArtifactyNight/nerd-fonts-installer --list
+bunx github:ArtifactyNight/nerd-fonts-installer uninstall
 
 # pnpm
-pnpm dlx nerd-fonts-installer --help
-pnpm dlx nerd-fonts-installer --list
-pnpm dlx nerd-fonts-installer
-pnpm dlx nerd-fonts-installer Hack FiraCode
-pnpm dlx nerd-fonts-installer --nerd-fonts-version=v3.4.0 Monoid
-
-# deno
-deno run --allow-run --allow-read --allow-env npm:nerd-fonts-installer -- --help
-deno run --allow-run --allow-read --allow-env npm:nerd-fonts-installer -- --list
-deno run --allow-run --allow-read --allow-env npm:nerd-fonts-installer
-deno run --allow-run --allow-read --allow-env npm:nerd-fonts-installer -- Hack FiraCode
-deno run --allow-run --allow-read --allow-env npm:nerd-fonts-installer -- --nerd-fonts-version=v3.4.0 Monoid
+pnpm dlx github:ArtifactyNight/nerd-fonts-installer
+pnpm dlx github:ArtifactyNight/nerd-fonts-installer Hack FiraCode
+pnpm dlx github:ArtifactyNight/nerd-fonts-installer --list
+pnpm dlx github:ArtifactyNight/nerd-fonts-installer uninstall
 ```
 
 Or install globally (all flags and commands work the same):
 
 ```bash
-npm install -g nerd-fonts-installer
+npm install -g github:ArtifactyNight/nerd-fonts-installer
 
-nerd-fonts-installer --help
-nerd-fonts-installer --list
 nerd-fonts-installer
 nerd-fonts-installer Hack FiraCode
-nerd-fonts-installer --nerd-fonts-version=v3.4.0
-nerd-fonts-installer --quiet Monoid
+nerd-fonts-installer --list
+nerd-fonts-installer uninstall
+nerd-fonts-installer --help
+nerd-fonts-installer --nerd-fonts-version=v3.4.0 Monoid
 ```
